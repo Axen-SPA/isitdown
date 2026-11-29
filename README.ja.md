@@ -94,7 +94,7 @@ Go 1.23 以降が必要です。
 ```powershell
 go vet ./...
 go test ./...
-go run ./api
+go run ./cmd/server
 ```
 
 API は既定で `:8080` で待ち受けます。変更する場合は `PORT` を設定してください。
@@ -103,7 +103,7 @@ API は既定で `:8080` で待ち受けます。変更する場合は `PORT` �
 curl.exe http://127.0.0.1:8080/api/v1/health
 ```
 
-ブラウザから利用するクライアントは `api/main.go` の CORS 許可リストに追加してください。`web/` には API を呼び出す小さな静的デモ UI があります。
+別オリジンのブラウザから利用するクライアントは `api/handler.go` の CORS 許可リストに追加してください。公式 Web UI は同じオリジンで API を配信します。
 
 ## Docker
 
@@ -119,19 +119,20 @@ API は単一の Go バイナリ、またはコンテナイメージです。こ
 ## リポジトリ構成
 
 ```text
-api/                 REST API のエントリーポイント
+api/                 HTTP ハンドラと CORS ルール
+cmd/server/          スタンドアロン API サーバー
+cmd/netlify-adapter/ 公式 Web UI 用のサーバーレスアダプタ
 engine/dns/          DNS 解決とアドレス検証
 engine/http/         IP 固定による HTTP チェック
 engine/ssl/          TLS 証明書の確認
 engine/redirect/     リダイレクトチェーンの確認
 engine/security/     SSRF 対策の共通ルール
 docs/                OpenAPI 仕様
-web/                 静的デモ UI
 ```
 
-## ロードマップ
+## レート制限
 
-- IP ごとのレート制限（1 分あたり 10 リクエスト）
+公開 API は IP アドレスごとに 1 分あたり 10 リクエストまでです。自分で運用する場合は、リバースプロキシやサーバーレス基盤側で制限を追加できます。
 
 ## コントリビューションとセキュリティ報告
 

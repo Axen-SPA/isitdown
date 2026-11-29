@@ -94,7 +94,7 @@ Requires Go 1.23 or newer.
 ```powershell
 go vet ./...
 go test ./...
-go run ./api
+go run ./cmd/server
 ```
 
 The API listens on `:8080` by default. Set `PORT` to change it.
@@ -103,7 +103,7 @@ The API listens on `:8080` by default. Set `PORT` to change it.
 curl.exe http://127.0.0.1:8080/api/v1/health
 ```
 
-Browser clients must be listed in the CORS allowlist in `api/main.go`. `web/` contains a small static demo UI that calls the API.
+Browser clients on other origins must be listed in the CORS allowlist in `api/handler.go`. The official Web UI serves the API under the same origin.
 
 ## Docker
 
@@ -119,19 +119,20 @@ The API is a single Go binary or container image. Run it on any platform that su
 ## Repository layout
 
 ```text
-api/                 REST API entrypoint
+api/                 Shared HTTP handler and CORS rules
+cmd/server/          Standalone API server
+cmd/netlify-adapter/ Serverless adapter for the official Web UI
 engine/dns/          DNS resolution and address validation
 engine/http/         HTTP checking with pinned IP
 engine/ssl/          TLS certificate inspection
 engine/redirect/     Redirect chain checking
 engine/security/     Shared SSRF address rules
 docs/                OpenAPI specification
-web/                 Static demo UI
 ```
 
-## Roadmap
+## Rate limiting
 
-- Per-IP rate limiting (10 requests per minute)
+The hosted API allows 10 requests per minute per IP address. Self-hosted deployments can add a limit at the reverse proxy or serverless platform.
 
 ## Contributing and security reports
 

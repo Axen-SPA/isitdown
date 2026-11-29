@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: On-demand website diagnostics. No authentication.
 servers:
-  - url: https://api.isitdown.axen.jp/api/v1
+  - url: https://isitdown.axen.jp/api/v1
 paths:
   /health:
     get:

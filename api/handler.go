@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"context"
@@ -6,10 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -21,7 +19,7 @@ import (
 	sslcheck "github.com/axensystem/isitdown/engine/ssl"
 )
 
-const version = "1.0.0"
+const Version = "1.0.0"
 
 var allowedOrigins = map[string]bool{
 	"https://isitdown.axen.jp":     true,
@@ -70,7 +68,7 @@ func withCORS(next http.Handler) http.Handler {
 func health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":  "ok",
-		"version": version,
+		"version": Version,
 	})
 }
 
@@ -231,25 +229,9 @@ func check(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func main() {
+func NewHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", health)
 	mux.HandleFunc("POST /api/v1/check", check)
-
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-
-	server := &http.Server{
-		Addr:              ":" + port,
-		Handler:           withCORS(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      20 * time.Second,
-		IdleTimeout:       30 * time.Second,
-	}
-
-	log.Printf("IsItDown API listening on :%s", port)
-	log.Fatal(server.ListenAndServe())
+	return withCORS(mux)
 }
