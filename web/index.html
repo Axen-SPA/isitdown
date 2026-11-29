@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IsItDown — Check any website</title>
+    <meta name="description" content="Check any website's availability, DNS, SSL certificate and response time in seconds. No account required." />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">IsItDown</a>
+      <nav aria-label="Main navigation">
+        <a href="/docs.html">Docs</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Free · No account · Instant</p>
+        <h1>Is it down? Find out instantly.</h1>
+        <p class="lead">Check any website's availability, DNS, SSL certificate and response time in seconds.</p>
+
+        <form id="check-form" novalidate>
+          <label for="url">Website URL</label>
+          <div class="form-row">
+            <input id="url" name="url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" aria-describedby="url-hint status" required />
+            <button id="check-button" type="submit">Check Website</button>
+          </div>
+          <p id="url-hint" class="hint">http:// and https:// are supported. The scheme is added automatically.</p>
+          <p id="status" class="status-line" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="features" aria-label="Supported checks">
+        <h2>What it checks</h2>
+        <ul>
+          <li>HTTP status</li>
+          <li>DNS records</li>
+          <li>SSL certificate</li>
+          <li>Redirects</li>
+          <li>Response time</li>
+        </ul>
+      </section>
+
+      <section id="result-panel" class="result" hidden aria-labelledby="result-title">
+        <div class="result-head">
+          <h2 id="result-title">Result for <span id="result-url"></span></h2>
+          <span id="result-status" class="badge"></span>
+        </div>
+        <p id="result-meta" class="meta"></p>
+        <div id="result-grid" class="grid"></div>
+        <div class="actions">
+          <button id="again-button" type="button">Check Again</button>
+          <button id="copy-button" type="button">Copy Result</button>
+          <a class="button-link" href="/">Back to Home</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Operated by AxenSystem.</p>
+      <p>Results are a snapshot from one server and do not guarantee the current state of a website.</p>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

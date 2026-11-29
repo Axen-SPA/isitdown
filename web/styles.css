@@ -1,0 +1,122 @@
+:root {
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #555555;
+  --line: #d9d9d9;
+  --ok: #0a6b32;
+  --warn: #8a5a00;
+  --bad: #a11919;
+  --unknown: #444444;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.6;
+}
+
+a { color: inherit; }
+
+.site-header,
+.site-footer {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.site-footer {
+  border-bottom: 0;
+  border-top: 1px solid var(--line);
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+
+nav { display: flex; gap: 18px; flex-wrap: wrap; }
+nav a { text-decoration: none; color: var(--muted); }
+nav a:hover { color: var(--fg); text-decoration: underline; }
+
+main { max-width: 960px; margin: 0 auto; padding: 20px; }
+
+.hero { padding: 72px 0 48px; text-align: center; }
+.eyebrow { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 12px; }
+h1 { font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1.15; margin: 0 0 16px; }
+.lead { color: var(--muted); font-size: 1.1rem; max-width: 640px; margin: 0 auto 32px; }
+
+form { max-width: 640px; margin: 0 auto; text-align: left; }
+label { display: block; font-weight: 600; margin-bottom: 8px; }
+.form-row { display: flex; gap: 8px; }
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--fg);
+  border-radius: 0;
+}
+button,
+.button-link {
+  padding: 14px 18px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--fg);
+  border: 1px solid var(--fg);
+  border-radius: 0;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible,
+input:focus-visible,
+a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 8px 0 0; }
+.status-line { min-height: 1.6em; margin: 12px 0 0; font-weight: 600; }
+.status-line.error { color: var(--bad); }
+
+.features { padding: 24px 0 56px; text-align: center; }
+.features h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.features ul { list-style: none; padding: 0; margin: 16px 0 0; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.features li { border: 1px solid var(--line); padding: 8px 12px; }
+
+.result { border-top: 1px solid var(--line); padding: 32px 0 64px; }
+.result-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.result h2 { font-size: 1.4rem; margin: 0; overflow-wrap: anywhere; }
+.badge { padding: 6px 10px; border: 1px solid var(--fg); font-weight: 700; font-size: 0.85rem; }
+.badge.healthy { color: var(--ok); border-color: var(--ok); }
+.badge.degraded { color: var(--warn); border-color: var(--warn); }
+.badge.down { color: var(--bad); border-color: var(--bad); }
+.badge.unknown { color: var(--unknown); border-color: var(--unknown); }
+.meta { color: var(--muted); font-size: 0.9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 24px 0; }
+.card { border: 1px solid var(--line); padding: 16px; }
+.card h3 { margin: 0 0 8px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.card p { margin: 0; }
+.card .value { font-size: 1.1rem; font-weight: 700; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+.doc { max-width: 760px; padding: 40px 20px 80px; margin: 0 auto; }
+.doc h1 { font-size: 2rem; }
+.doc code { background: #f2f2f2; padding: 2px 5px; }
+.doc pre { background: #f2f2f2; padding: 16px; overflow-x: auto; }
+
+@media (max-width: 640px) {
+  .site-header { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .form-row { flex-direction: column; }
+  button, .button-link { width: 100%; text-align: center; }
+  .hero { padding: 48px 0 32px; }
+}
