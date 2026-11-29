@@ -82,13 +82,22 @@ func Check(ctx context.Context, target *url.URL, pinned net.IP) Result {
 	result.DaysRemaining = int(time.Until(leaf.NotAfter).Hours() / 24)
 	result.HostnameValid = leaf.VerifyHostname(host) == nil
 
+	// The handshake exposes the full chain from the server. Feeding those
+	// intermediates back into x509.Verify lets the leaf chain to a system root
+	// without weakening verification or relying on AIA fetching.
+	intermediates := x509.NewCertPool()
+	for _, cert := range certs[1:] {
+		intermediates.AddCert(cert)
+	}
+
 	verifyErr := error(errors.New("system root pool is unavailable"))
 	if roots, rootErr := x509.SystemCertPool(); rootErr == nil && roots != nil {
 		_, verifyErr = leaf.Verify(x509.VerifyOptions{
-			Roots:       roots,
-			DNSName:     host,
-			CurrentTime: now,
-			KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+			Roots:         roots,
+			Intermediates: intermediates,
+			DNSName:       host,
+			CurrentTime:   now,
+			KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		})
 	}
 
