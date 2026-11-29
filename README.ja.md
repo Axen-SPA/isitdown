@@ -4,6 +4,8 @@
 
 [English](README.md) · **日本語**
 
+公開サイト: [isitdown.axen.jp](https://isitdown.axen.jp/)
+
 どんなサイトでも、今すぐ診断できます。
 
 IsItDown は、無料・アカウント不要で使える Web サイト診断サービスです。DNS、HTTP、TLS 証明書、リダイレクトをまとめて確認し、結果を数秒で返します。診断エンジンと API は Apache License 2.0 でオープンソースとして公開されています。

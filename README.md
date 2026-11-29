@@ -4,6 +4,8 @@
 
 **English** · [日本語](README.ja.md)
 
+Live site: [isitdown.axen.jp](https://isitdown.axen.jp/)
+
 Check any website. Know what's wrong.
 
 IsItDown is a free, account-free, on-demand website diagnostic service. It checks DNS, HTTP, TLS certificates and redirects, then returns a clear result in seconds. The diagnostic engine and API are open source under Apache License 2.0.
