@@ -28,6 +28,15 @@ var allowedOrigins = map[string]bool{
 	"http://localhost:5173":        true,
 }
 
+// Check dependencies are replaceable in tests so overall status logic is
+// deterministic and does not depend on external DNS or HTTP behaviour.
+var (
+	runDNSCheck      = dns.Check
+	runHTTPCheck     = httpcheck.Check
+	runSSLCheck      = sslcheck.Check
+	runRedirectCheck = redirectcheck.Check
+)
+
 type errorBody struct {
 	Error struct {
 		Code    string `json:"code"`
@@ -152,7 +161,7 @@ func check(w http.ResponseWriter, r *http.Request) {
 	dnsCtx, dnsCancel := context.WithTimeout(ctx, 5*time.Second)
 	defer dnsCancel()
 
-	dnsResult, dnsErr := dns.Check(dnsCtx, target.Hostname())
+	dnsResult, dnsErr := runDNSCheck(dnsCtx, target.Hostname())
 	if errors.Is(dnsErr, dns.ErrBlocked) {
 		writeError(w, http.StatusForbidden, "BLOCKED_TARGET", "This target resolved to a blocked address.")
 		return
@@ -168,20 +177,20 @@ func check(w http.ResponseWriter, r *http.Request) {
 		pinned := security.FirstValidIP(addresses)
 
 		var httpErr error
-		httpResult, httpErr = httpcheck.Check(ctx, target, pinned)
+		httpResult, httpErr = runHTTPCheck(ctx, target, pinned)
 		if errors.Is(httpErr, httpcheck.ErrBlocked) {
 			writeError(w, http.StatusForbidden, "BLOCKED_TARGET", "No safe address was available for the HTTP check.")
 			return
 		}
 
-		sslResult = sslcheck.Check(ctx, target, pinned)
+		sslResult = runSSLCheck(ctx, target, pinned)
 		if sslResult.Status == "blocked" {
 			writeError(w, http.StatusForbidden, "BLOCKED_TARGET", "No safe address was available for the SSL check.")
 			return
 		}
 
 		if httpResult.Status == "redirect" {
-			redirectResult = redirectcheck.Check(ctx, target)
+			redirectResult = runRedirectCheck(ctx, target)
 			if redirectResult.Status == "blocked" {
 				writeError(w, http.StatusForbidden, "BLOCKED_TARGET", "A redirect target was blocked.")
 				return
@@ -190,8 +199,10 @@ func check(w http.ResponseWriter, r *http.Request) {
 	}
 
 	effectiveHTTPStatus := httpResult.Status
+	effectiveContentClass := httpResult.ContentClass
 	if httpResult.Status == "redirect" && redirectResult.Status == "success" && redirectResult.FinalStatus != "" {
 		effectiveHTTPStatus = redirectResult.FinalStatus
+		effectiveContentClass = redirectResult.FinalContentClass
 	}
 
 	overall := "UNKNOWN"
@@ -201,31 +212,36 @@ func check(w http.ResponseWriter, r *http.Request) {
 	case redirectResult.Status == "loop" || redirectResult.Status == "too_many_redirects" ||
 		redirectResult.Status == "failed" || redirectResult.Status == "unsupported_scheme" || redirectResult.Status == "invalid":
 		overall = "DEGRADED"
-	case sslResult.Status == "expired" || sslResult.Status == "invalid":
+	case sslResult.Status == "expired" || sslResult.Status == "invalid" || sslResult.Status == "check_failed":
 		overall = "DEGRADED"
-	case effectiveHTTPStatus == "success" && (sslResult.Status == "valid" || sslResult.Status == "expiring_soon" || sslResult.Status == "not_applicable"):
+	case effectiveHTTPStatus == "success" &&
+		effectiveContentClass != "maintenance" && effectiveContentClass != "error_page" &&
+		(sslResult.Status == "valid" || sslResult.Status == "expiring_soon" || sslResult.Status == "not_applicable"):
 		overall = "HEALTHY"
 	case effectiveHTTPStatus == "http_error" || effectiveHTTPStatus == "server_error" || effectiveHTTPStatus == "redirect" ||
 		effectiveHTTPStatus == "timeout" || effectiveHTTPStatus == "unreachable" || effectiveHTTPStatus == "tls_error" ||
-		sslResult.Status == "check_failed":
+		effectiveHTTPStatus == "incomplete_response" || effectiveHTTPStatus == "failed" || effectiveHTTPStatus == "suspicious_content" ||
+		effectiveContentClass == "maintenance" || effectiveContentClass == "error_page":
 		overall = "DEGRADED"
 	default:
 		overall = "DOWN"
 	}
 
+	explanation := buildExplanation(overall, dnsResult, httpResult, sslResult, redirectResult)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":          newID(),
 		"url":         normalized,
 		"status":      overall,
 		"checked_at":  time.Now().UTC().Format(time.RFC3339),
 		"duration_ms": time.Since(started).Milliseconds(),
+		"explanation": explanation,
 		"checks": map[string]any{
 			"dns":      dnsResult,
 			"http":     httpResult,
 			"ssl":      sslResult,
 			"redirect": redirectResult,
 		},
-		"note": "All v1 diagnostic checks are implemented.",
+		"note": "See explanation for the likely cause and next action.",
 	})
 }
 

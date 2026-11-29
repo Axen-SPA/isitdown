@@ -77,17 +77,135 @@ components:
           format: date-time
         duration_ms:
           type: integer
+        explanation:
+          $ref: "#/components/schemas/Explanation"
         checks:
           type: object
           properties:
             http:
-              type: object
+              $ref: "#/components/schemas/HTTPCheck"
             dns:
-              type: object
+              $ref: "#/components/schemas/DNSCheck"
             ssl:
-              type: object
+              $ref: "#/components/schemas/SSLCheck"
             redirect:
-              type: object
+              $ref: "#/components/schemas/RedirectCheck"
+        note:
+          type: string
+    Explanation:
+      type: object
+      description: The most relevant finding with a cause and suggested action.
+      properties:
+        reason:
+          type: string
+          example: tls_certificate_hostname_mismatch
+        stage:
+          type: string
+          example: tls
+        cause:
+          type: string
+          example: The certificate is issued for a different hostname.
+        action:
+          type: string
+          example: Install a certificate that covers this hostname.
+    DNSCheck:
+      type: object
+      properties:
+        status:
+          type: string
+        records:
+          type: object
+          properties:
+            A:
+              type: array
+              items:
+                type: string
+            AAAA:
+              type: array
+              items:
+                type: string
+        duration_ms:
+          type: integer
+        stage:
+          type: string
+        reason:
+          type: string
+        note:
+          type: string
+    HTTPCheck:
+      type: object
+      properties:
+        status:
+          type: string
+        status_code:
+          type: integer
+        location:
+          type: string
+        response_time_ms:
+          type: integer
+        connect_ms:
+          type: integer
+        stage:
+          type: string
+        reason:
+          type: string
+        content_class:
+          type: string
+          enum: [ok, maintenance, error_page]
+        note:
+          type: string
+    SSLCheck:
+      type: object
+      properties:
+        status:
+          type: string
+        valid:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+        days_remaining:
+          type: integer
+        issuer:
+          type: string
+        hostname_valid:
+          type: boolean
+        stage:
+          type: string
+        reason:
+          type: string
+        note:
+          type: string
+    RedirectCheck:
+      type: object
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+        final_url:
+          type: string
+        final_status:
+          type: string
+        final_content_class:
+          type: string
+        chain:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+              status_code:
+                type: integer
+              location:
+                type: string
+        stage:
+          type: string
+        reason:
+          type: string
+        note:
+          type: string
     Error:
       type: object
       properties:
