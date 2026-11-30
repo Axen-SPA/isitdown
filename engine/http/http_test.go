@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -145,16 +146,31 @@ func scriptedResponse(body string) string {
 }
 
 func newScriptedConn(raw string) net.Conn {
-	return &scriptedConn{reader: strings.NewReader(raw)}
+	return &scriptedConn{
+		reader:    strings.NewReader(raw),
+		requested: make(chan struct{}),
+	}
 }
 
+// scriptedConn holds the scripted response back until the transport has written
+// the request. Otherwise net/http's readLoop can consume the response before
+// it knows to expect one and treats it as an unsolicited idle-channel reply.
 type scriptedConn struct {
-	reader *strings.Reader
+	reader    *strings.Reader
+	requested chan struct{}
+	once      sync.Once
 }
 
-func (c *scriptedConn) Read(p []byte) (int, error)  { return c.reader.Read(p) }
-func (c *scriptedConn) Write(p []byte) (int, error) { return len(p), nil }
-func (c *scriptedConn) Close() error                { return nil }
+func (c *scriptedConn) Read(p []byte) (int, error) {
+	<-c.requested
+	return c.reader.Read(p)
+}
+
+func (c *scriptedConn) Write(p []byte) (int, error) {
+	c.once.Do(func() { close(c.requested) })
+	return len(p), nil
+}
+func (c *scriptedConn) Close() error { return nil }
 func (c *scriptedConn) LocalAddr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}
 }
