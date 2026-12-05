@@ -101,6 +101,97 @@ func TestCheckClassifiesMaintenancePageWithHTTP200(t *testing.T) {
 	}
 }
 
+func TestCheckClassifiesMaintenanceTitle(t *testing.T) {
+	original := dialContext
+	t.Cleanup(func() { dialContext = original })
+	dialContext = func(_ context.Context, _, _ string) (net.Conn, error) {
+		body := "<html><head><title>メンテナンス中</title></head><body>ご不便をおかけします。</body></html>"
+		return newScriptedConn(scriptedResponse(body)), nil
+	}
+
+	target, err := url.Parse("http://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Check(context.Background(), target, net.ParseIP("93.184.216.34"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "suspicious_content" || result.ContentClass != "maintenance" {
+		t.Fatalf("expected maintenance classification, got %#v", result)
+	}
+}
+
+func TestCheckIgnoresErrorPhrasesInsideScripts(t *testing.T) {
+	original := dialContext
+	t.Cleanup(func() { dialContext = original })
+	dialContext = func(_ context.Context, _, _ string) (net.Conn, error) {
+		body := `<html><head><title>Acme Store</title></head><body>` +
+			`<script>function fail(){throw new Error("Something went wrong. エラーが発生しました")}</script>` +
+			`<h1>Welcome</h1></body></html>`
+		return newScriptedConn(scriptedResponse(body)), nil
+	}
+
+	target, err := url.Parse("http://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Check(context.Background(), target, net.ParseIP("93.184.216.34"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "success" || result.ContentClass != "ok" || result.Reason != "" {
+		t.Fatalf("expected normal page, got %#v", result)
+	}
+}
+
+func TestCheckIgnoresErrorPhrasesInLargePage(t *testing.T) {
+	original := dialContext
+	t.Cleanup(func() { dialContext = original })
+	dialContext = func(_ context.Context, _, _ string) (net.Conn, error) {
+		body := `<html><head><title>Docs</title></head><body>` +
+			strings.Repeat("<p>documentation paragraph</p>", maxSniffBody) +
+			`<p>an error occurred</p></body></html>`
+		return newScriptedConn(scriptedResponse(body)), nil
+	}
+
+	target, err := url.Parse("http://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Check(context.Background(), target, net.ParseIP("93.184.216.34"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "success" || result.ContentClass != "ok" {
+		t.Fatalf("expected normal page, got %#v", result)
+	}
+}
+
+func TestCheckClassifiesAccessDeniedAsReachable(t *testing.T) {
+	original := dialContext
+	t.Cleanup(func() { dialContext = original })
+	dialContext = func(_ context.Context, _, _ string) (net.Conn, error) {
+		raw := "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+		return newScriptedConn(raw), nil
+	}
+
+	target, err := url.Parse("http://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Check(context.Background(), target, net.ParseIP("93.184.216.34"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.StatusCode != 403 {
+		t.Fatalf("expected 403, got %d", result.StatusCode)
+	}
+	if result.Status != "http_error" || result.Reason != "http_access_denied" {
+		t.Fatalf("expected http_access_denied, got %#v", result)
+	}
+}
+
 func TestClassifyTimeout(t *testing.T) {
 	var netErr net.Error = &timeoutError{}
 	if got := classifyError(netErr); got != "timeout" {

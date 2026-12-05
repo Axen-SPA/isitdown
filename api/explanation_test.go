@@ -33,6 +33,7 @@ func TestExplanationCatalogContainsEngineReasons(t *testing.T) {
 		"tls_certificate_invalid",
 		"tls_expiring_soon",
 		"http_redirect",
+		"http_access_denied",
 		"http_client_error",
 		"http_server_error",
 		"unexpected_status",

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,7 +20,24 @@ import (
 // ErrBlocked means no safe IP address was available for the connection.
 var ErrBlocked = errors.New("blocked target")
 
-const maxResponseBody = 1 << 20 // 1 MB
+const (
+	maxResponseBody = 1 << 20 // 1 MB
+	// maxSniffBody is the largest HTML document that is scanned for maintenance
+	// or error text. Larger documents and JS bundles routinely contain generic
+	// strings such as "something went wrong" without being an error page.
+	maxSniffBody = 64 << 10 // 64 KB
+
+	// browserUserAgent makes the check resemble a normal browser. Many WAFs and
+	// CDNs reject non-browser agents with a 403 even when the site is healthy.
+	browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+var (
+	titlePattern   = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title>`)
+	scriptPattern  = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
+	stylePattern   = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</style>`)
+	commentPattern = regexp.MustCompile(`(?is)<!--.*?-->`)
+)
 
 // dialContext is replaceable in tests so connection stages are deterministic.
 var dialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -103,8 +121,9 @@ func Check(ctx context.Context, target *url.URL, pinned net.IP) (Result, error) 
 		result.Note = "The request could not be created."
 		return result, nil
 	}
-	req.Header.Set("User-Agent", "IsItDown/1.0 (+https://isitdown.axen.jp)")
-	req.Header.Set("Accept", "*/*")
+	req.Header.Set("User-Agent", browserUserAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
 
 	start := time.Now()
 	response, err := client.Do(req)
@@ -139,7 +158,7 @@ func Check(ctx context.Context, target *url.URL, pinned net.IP) (Result, error) 
 		return result, nil
 	}
 
-	contentClass, contentReason, contentNote := classifyBody(body)
+	contentClass, contentReason, contentNote := classifyBody(response.Header.Get("Content-Type"), body)
 	result.ContentClass = contentClass
 
 	switch {
@@ -157,6 +176,11 @@ func Check(ctx context.Context, target *url.URL, pinned net.IP) (Result, error) 
 		result.Reason = "http_redirect"
 		result.Location = response.Header.Get("Location")
 		result.Note = "Redirect response."
+	case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests:
+		result.Status = "http_error"
+		result.Stage = "response_headers"
+		result.Reason = "http_access_denied"
+		result.Note = "The automated check was refused. The site is reachable, but access is restricted."
 	case response.StatusCode >= 400 && response.StatusCode < 500:
 		result.Status = "http_error"
 		result.Stage = "response_headers"
@@ -241,41 +265,81 @@ func failureFromError(err error) failureInfo {
 	return failureInfo{"request", "request_failed", "The HTTP request failed."}
 }
 
-func classifyBody(body []byte) (class, reason, note string) {
-	text := strings.ToLower(string(body))
-
-	maintenancePhrases := []string{
-		"under maintenance",
-		"maintenance mode",
-		"scheduled maintenance",
-		"site maintenance",
-		"メンテナンス中",
-		"ただいまメンテナンス",
-		"保守作業中",
+func classifyBody(contentType string, body []byte) (class, reason, note string) {
+	// Only HTML documents are inspected. JSON/API responses and assets can
+	// legitimately contain error wording without representing an error page.
+	mediaType := strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
+	if mediaType != "" && mediaType != "text/html" && mediaType != "application/xhtml+xml" && !strings.HasSuffix(mediaType, "+html") {
+		return "ok", "", ""
 	}
-	for _, phrase := range maintenancePhrases {
-		if strings.Contains(text, phrase) {
+
+	// The title is the most reliable signal: a maintenance or error page almost
+	// always names itself there, while the same phrases appear all over normal
+	// pages inside script bundles.
+	title := strings.ToLower(extractTitle(body))
+	if containsAny(title, maintenancePhrases) {
+		return "maintenance", "maintenance_page", "HTTP 200 was returned, but the page looks like a maintenance screen."
+	}
+	if containsAny(title, errorPhrases) {
+		return "error_page", "error_page_content", "HTTP 200 was returned, but the page looks like an error screen."
+	}
+
+	// For small pages only, also inspect the visible text. Script and style
+	// blocks are removed first so application bundles do not trigger matches.
+	if len(body) <= maxSniffBody {
+		visible := visibleText(body)
+		if containsAny(visible, maintenancePhrases) {
 			return "maintenance", "maintenance_page", "HTTP 200 was returned, but the page looks like a maintenance screen."
 		}
 	}
 
-	errorPhrases := []string{
-		"internal server error",
-		"service temporarily unavailable",
-		"temporarily unavailable",
-		"something went wrong",
-		"an error occurred",
-		"503 service unavailable",
-		"エラーが発生しました",
-		"システムエラー",
-		"サーバーエラー",
-		"一時的に利用できません",
-	}
-	for _, phrase := range errorPhrases {
+	return "ok", "", ""
+}
+
+var maintenancePhrases = []string{
+	"under maintenance",
+	"maintenance mode",
+	"scheduled maintenance",
+	"site maintenance",
+	"メンテナンス中",
+	"ただいまメンテナンス",
+	"保守作業中",
+}
+
+var errorPhrases = []string{
+	"internal server error",
+	"service temporarily unavailable",
+	"temporarily unavailable",
+	"something went wrong",
+	"an error occurred",
+	"503 service unavailable",
+	"エラーが発生しました",
+	"システムエラー",
+	"サーバーエラー",
+	"一時的に利用できません",
+}
+
+func containsAny(text string, phrases []string) bool {
+	for _, phrase := range phrases {
 		if strings.Contains(text, phrase) {
-			return "error_page", "error_page_content", "HTTP 200 was returned, but the page looks like an error screen."
+			return true
 		}
 	}
+	return false
+}
 
-	return "ok", "", ""
+func extractTitle(body []byte) string {
+	match := titlePattern.FindSubmatch(body)
+	if match == nil {
+		return ""
+	}
+	return string(match[1])
+}
+
+// visibleText removes comments, scripts and styles, then lowercases the rest.
+func visibleText(body []byte) string {
+	cleaned := commentPattern.ReplaceAll(body, nil)
+	cleaned = scriptPattern.ReplaceAll(cleaned, nil)
+	cleaned = stylePattern.ReplaceAll(cleaned, nil)
+	return strings.ToLower(string(cleaned))
 }
